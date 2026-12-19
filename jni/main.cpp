@@ -1,7 +1,9 @@
 #include <mod/amlmod.h>
 #include <mod/logger.h>
+#include <dlfcn.h>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
@@ -9,9 +11,24 @@ MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 __attribute__((visibility("default"))) IAML* aml = nullptr;
 __attribute__((visibility("default"))) ILogger* logger = nullptr;
 
-extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML)
+// Helper mengambil antarmuka AML dari memori proses aktif (RTLD_DEFAULT) tanpa dlopen baru
+void InitAML()
 {
-    if (pAML) aml = (IAML*)pAML;
+    if (aml) return;
+
+    // 1. Cek simbol global 'aml' di memori proses utama
+    IAML** pGlobalAml = (IAML**)dlsym(RTLD_DEFAULT, "aml");
+    if (pGlobalAml && *pGlobalAml) {
+        aml = *pGlobalAml;
+        return;
+    }
+
+    // 2. Cek fungsi GetInterface milik AML di proses utama
+    void* (*fnGetInterface)(const char*) = (void* (*)(const char*))dlsym(RTLD_DEFAULT, "GetInterface");
+    if (fnGetInterface) {
+        aml = (IAML*)fnGetInterface("AMLInterface");
+        if (!aml) aml = (IAML*)fnGetInterface("AML");
+    }
 }
 
 struct CVector {
@@ -53,6 +70,7 @@ void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactD
 {
     if (!IsPedValid(ped) || !RemoveBodyPart) return;
 
+    // 5 = Kepala, 6 = Lengan Kanan, 7 = Lengan Kiri, 8 = Kaki Kanan, 9 = Kaki Kiri
     int shuffledBones[5] = { 5, 6, 7, 8, 9 };
     for (int i = 4; i > 0; i--) {
         int j = rand() % (i + 1);
@@ -105,6 +123,7 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
             speed = 0.40f;
         }
 
+        // Kecepatan 60 km/h ke atas (0.35f)
         if (speed >= 0.35f)
         {
             int partsCount = 2;
@@ -127,6 +146,7 @@ void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
+    InitAML();
     if (!aml) return;
 
     srand(time(nullptr));
