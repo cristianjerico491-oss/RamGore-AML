@@ -1,5 +1,6 @@
 #include <mod/amlmod.h>
 #include <mod/logger.h>
+#include <dlfcn.h>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -11,14 +12,46 @@ MYMOD(net.custom.ramgore, RamGore, 1.2, CustomAuthor)
 IAML* aml = nullptr;
 ILogger* logger = nullptr;
 
+// Helper otomatis mengambil pointer aml & logger dari semua versi AML
+void EnsureAMLInterfaces()
+{
+    if (!aml) {
+        void* hAML = dlopen("libAML.so", RTLD_NOW | RTLD_NOLOAD);
+        if (!hAML) hAML = RTLD_DEFAULT;
+
+        IAML** pAml = (IAML**)dlsym(hAML, "aml");
+        if (pAml && *pAml) aml = *pAml;
+        else aml = (IAML*)dlsym(hAML, "g_pAML");
+    }
+    if (!logger) {
+        void* hAML = dlopen("libAML.so", RTLD_NOW | RTLD_NOLOAD);
+        if (!hAML) hAML = RTLD_DEFAULT;
+
+        ILogger** pLog = (ILogger**)dlsym(hAML, "logger");
+        if (pLog && *pLog) logger = *pLog;
+        else logger = (ILogger*)dlsym(hAML, "g_pLogger");
+    }
+}
+
+// Mendukung AML versi baru (GetInterface)
+extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML, void* pLogger)
+{
+    if (pAML) aml = (IAML*)pAML;
+    if (pLogger) logger = (ILogger*)pLogger;
+}
+
+// Mendukung AML versi standar (RegisterInterface)
 extern "C" __attribute__((visibility("default"))) void RegisterInterface(void* interfacePtr, const char* interfaceName)
 {
     if (!interfacePtr || !interfaceName) return;
-    if (strcmp(interfaceName, "AML") == 0) {
-        aml = (IAML*)interfacePtr;
-    } else if (strcmp(interfaceName, "Logger") == 0) {
-        logger = (ILogger*)interfacePtr;
-    }
+    if (strcmp(interfaceName, "AML") == 0) aml = (IAML*)interfacePtr;
+    else if (strcmp(interfaceName, "Logger") == 0) logger = (ILogger*)interfacePtr;
+}
+
+// Opsional entry point untuk beberapa varian AML
+extern "C" __attribute__((visibility("default"))) void OnModPreLoad()
+{
+    EnsureAMLInterfaces();
 }
 
 struct CVector {
@@ -167,6 +200,7 @@ void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
+    EnsureAMLInterfaces();
     if (!aml) return;
 
     srand(time(nullptr));
