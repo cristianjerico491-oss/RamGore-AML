@@ -18,7 +18,7 @@ struct GoreTask {
     void* ped;
     int partsCount;
     CVector impactDir;
-    int delayFrames; // Tunggu beberapa frame agar ragdoll Metalogic selesai inisialisasi
+    int delayFrames;
 };
 
 std::vector<GoreTask> g_GoreQueue;
@@ -45,7 +45,6 @@ inline CVector GetEntityPos(void* entity) {
     return *(CVector*)((uintptr_t)entity + 0x04);
 }
 
-// Mengecek apakah pointer CPed masih valid di dunia game
 inline bool IsPedValid(void* ped) {
     if (!ped) return false;
     uintptr_t rwObject = *(uintptr_t*)((uintptr_t)ped + 0x18);
@@ -85,7 +84,6 @@ void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactD
     }
 }
 
-// Hook Game Process / Timer Update untuk mengeksekusi gore setelah ragdoll aktif
 DECL_HOOKv(GameProcess)
 {
     GameProcess();
@@ -107,7 +105,6 @@ DECL_HOOKv(GameProcess)
     }
 }
 
-// Hook perhitungan damage tabrakan
 DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, bool bSpeak)
 {
     ComputeDamageResponse(calc, ped, damageResponse, bSpeak);
@@ -131,7 +128,6 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
             speed = 0.40f;
         }
 
-        // Kecepatan 60 km/h ke atas (0.35f)
         if (speed >= 0.35f)
         {
             int partsCount = 2;
@@ -139,9 +135,8 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
             else if (speed >= 0.50f) partsCount = 3 + (rand() % 2);
             else partsCount = 2 + (rand() % 2);
 
-            // Masukkan ke antrean tunda 3 frame (~50ms) agar tidak bentrok dengan Active Motion Ragdoll
             for (const auto& item : g_GoreQueue) {
-                if (item.ped == ped) return; // Hindari duplikasi untuk NPC yang sama
+                if (item.ped == ped) return;
             }
             g_GoreQueue.push_back({ ped, partsCount, impactDir, 3 });
         }
@@ -156,7 +151,7 @@ void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
     return sym;
 }
 
-extern "C" void OnModLoad()
+extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
     srand(time(nullptr));
     logger->SetTag("RamGore");
