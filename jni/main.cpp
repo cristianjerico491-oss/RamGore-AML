@@ -8,27 +8,31 @@
 
 MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 
-__attribute__((visibility("default"))) IAML* aml = nullptr;
-__attribute__((visibility("default"))) ILogger* logger = nullptr;
+IAML* aml = nullptr;
+ILogger* logger = nullptr;
 
-// Helper mengambil antarmuka AML dari memori proses aktif (RTLD_DEFAULT) tanpa dlopen baru
-void InitAML()
+// Persis seperti mekanisme file 170 KB kamu yang work: ambil AMLInterface dari libAML.so
+bool LoadAMLInterface()
 {
-    if (aml) return;
+    if (aml) return true;
 
-    // 1. Cek simbol global 'aml' di memori proses utama
-    IAML** pGlobalAml = (IAML**)dlsym(RTLD_DEFAULT, "aml");
-    if (pGlobalAml && *pGlobalAml) {
-        aml = *pGlobalAml;
-        return;
-    }
+    void* hAML = dlopen("libAML.so", RTLD_NOW);
+    if (!hAML) hAML = dlopen("libAML.so", RTLD_NOLOAD);
+    if (!hAML) hAML = RTLD_DEFAULT;
 
-    // 2. Cek fungsi GetInterface milik AML di proses utama
-    void* (*fnGetInterface)(const char*) = (void* (*)(const char*))dlsym(RTLD_DEFAULT, "GetInterface");
+    typedef void* (*GetInterfaceFn)(const char*);
+    GetInterfaceFn fnGetInterface = (GetInterfaceFn)dlsym(hAML, "GetInterface");
     if (fnGetInterface) {
         aml = (IAML*)fnGetInterface("AMLInterface");
         if (!aml) aml = (IAML*)fnGetInterface("AML");
     }
+
+    if (!aml) {
+        IAML** pAml = (IAML**)dlsym(hAML, "aml");
+        if (pAml && *pAml) aml = *pAml;
+    }
+
+    return (aml != nullptr);
 }
 
 struct CVector {
@@ -95,7 +99,7 @@ void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactD
                 impactDir.y + ((rand() % 100 - 50) * 0.004f),
                 0.35f + ((rand() % 50) * 0.005f)
             };
-            AddBlood(g_fx, bloodPos, spreadDir, 12, 1.0f);
+            AddBlood(g_fx, bloodPos, spreadDir, 15, 1.0f);
         }
     }
 }
@@ -110,6 +114,7 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
     void* damager = *(void**)((uintptr_t)calc + 0x00);
     int weaponType = *(int*)((uintptr_t)calc + 0x08);
 
+    // Cek jika tertabrak kendaraan (Type 2) atau weaponType tabrakan mobil (49 / 50)
     if (damager && (GetEntityType(damager) == 2 || weaponType == 49 || weaponType == 50))
     {
         float speed = 0.0f;
@@ -118,18 +123,21 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
         if (GetEntityType(damager) == 2) {
             CVector vSpeed = GetMoveSpeed(damager);
             speed = vSpeed.Magnitude();
-            impactDir = { vSpeed.x * 0.55f, vSpeed.y * 0.55f, 0.35f };
+            impactDir = { vSpeed.x * 0.65f, vSpeed.y * 0.65f, 0.35f };
         } else {
-            speed = 0.40f;
+            // Jika damager adalah pengemudi di dalam mobil, cek kecepatan pengemudi tersebut
+            CVector pSpeed = GetMoveSpeed(damager);
+            speed = pSpeed.Magnitude();
+            if (speed < 0.05f) speed = 0.25f;
         }
 
-        // Kecepatan 60 km/h ke atas (0.35f)
-        if (speed >= 0.35f)
+        // Skala unit kecepatan GTA SA: 0.22f = ~60 km/h (0.35f sebelumnya setara ~100 km/h!)
+        if (speed >= 0.22f)
         {
             int partsCount = 2;
-            if (speed >= 0.68f) partsCount = 5;
-            else if (speed >= 0.50f) partsCount = 3 + (rand() % 2);
-            else partsCount = 2 + (rand() % 2);
+            if (speed >= 0.45f) partsCount = 5;           // Sangat kencang (>120 km/h): semua 5 bagian putus
+            else if (speed >= 0.32f) partsCount = 3 + (rand() % 2); // Kencang (~90 km/h): 3-4 bagian putus
+            else partsCount = 2 + (rand() % 2);           // Sedang (~60 km/h): 2-3 bagian putus
 
             DismemberMultipleParts(ped, partsCount, impactDir);
         }
@@ -146,8 +154,7 @@ void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
-    InitAML();
-    if (!aml) return;
+    if (!LoadAMLInterface()) return;
 
     srand(time(nullptr));
 
