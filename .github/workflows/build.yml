@@ -11,12 +11,13 @@ jobs:
 
       - name: Normalize jni folder & Build
         run: |
+          rm -rf clean_jni
           mkdir -p clean_jni/mod
-          find . -name "main.cpp" -exec cp {} clean_jni/main.cpp \;
-          find . -name "Android.mk" -exec cp {} clean_jni/Android.mk \;
-          find . -name "Application.mk" -exec cp {} clean_jni/Application.mk \;
-          find . -name "amlmod.h" -exec cp {} clean_jni/mod/amlmod.h \;
-          find . -name "logger.h" -exec cp {} clean_jni/mod/logger.h \;
+          find . -not -path "./clean_jni/*" -name "main.cpp" -exec cp {} clean_jni/main.cpp \;
+          find . -not -path "./clean_jni/*" -name "Android.mk" -exec cp {} clean_jni/Android.mk \;
+          find . -not -path "./clean_jni/*" -name "Application.mk" -exec cp {} clean_jni/Application.mk \;
+          find . -not -path "./clean_jni/*" -name "amlmod.h" -exec cp {} clean_jni/mod/amlmod.h \;
+          find . -not -path "./clean_jni/*" -name "logger.h" -exec cp {} clean_jni/mod/logger.h \;
           NDK_PATH="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
           "$NDK_PATH/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=clean_jni/Android.mk NDK_APPLICATION_MK=clean_jni/Application.mk
 
