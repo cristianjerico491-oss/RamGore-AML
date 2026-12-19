@@ -4,12 +4,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#ifdef __arm__
-    #define AML32
-#elif defined(__aarch64__)
-    #define AML64
-#endif
-
 class ModInfo
 {
 public:
@@ -39,13 +33,15 @@ public:
 #define HOOK(_name, _fnAddr) \
     aml->Hook((void*)(_fnAddr), (void*)(HookOf_##_name), (void**)&(_name))
 
+// Vtable IAML persis sesuai urutan instruksi disassembly file 170 KB kamu:
+// [0] GetLib, [1] GetAddr, [2] Hook
 class IAML
 {
 public:
     virtual uintptr_t GetLib(const char* szLib) = 0;
     virtual uintptr_t GetAddr(uintptr_t handle, const char* szSym) = 0;
-    virtual void Hook(void* handle, void* fnAddress, void** orgFnAddress) = 0;
-    virtual void HookPLT(void* handle, void* fnAddress, void** orgFnAddress) = 0;
+    virtual void Hook(void* fnAddress, void* hookFnAddress, void** orgFnAddress) = 0;
+    virtual void HookPLT(void* fnAddress, void* hookFnAddress, void** orgFnAddress) = 0;
     virtual int Unprot(uintptr_t handle, size_t len = 4096) = 0;
     virtual void Write(uintptr_t dest, uintptr_t src, size_t size) = 0;
     virtual void Read(uintptr_t src, uintptr_t dest, size_t size) = 0;
@@ -54,8 +50,6 @@ public:
     virtual int PlaceRET(uintptr_t addr) = 0;
     virtual const char* GetDataPath() = 0;
     virtual const char* GetAndroidDataPath() = 0;
-    virtual void* GetLibHandle(const char* soLib) = 0;
-    virtual void* GetSym(void* handle, const char* sym) = 0;
 };
 
 extern IAML* aml;
