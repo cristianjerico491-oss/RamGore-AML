@@ -9,14 +9,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build with ndk-build
+      - name: Normalize jni folder & Build
         run: |
+          mkdir -p clean_jni/mod
+          find . -name "main.cpp" -exec cp {} clean_jni/main.cpp \;
+          find . -name "Android.mk" -exec cp {} clean_jni/Android.mk \;
+          find . -name "Application.mk" -exec cp {} clean_jni/Application.mk \;
+          find . -name "amlmod.h" -exec cp {} clean_jni/mod/amlmod.h \;
+          find . -name "logger.h" -exec cp {} clean_jni/mod/logger.h \;
           NDK_PATH="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
-          ANDROID_MK=$(find . -name "Android.mk" | head -n 1)
-          APP_MK=$(find . -name "Application.mk" | head -n 1)
-          echo "Found Android.mk at: $ANDROID_MK"
-          echo "Found Application.mk at: $APP_MK"
-          "$NDK_PATH/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$ANDROID_MK" NDK_APPLICATION_MK="$APP_MK"
+          "$NDK_PATH/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=clean_jni/Android.mk NDK_APPLICATION_MK=clean_jni/Application.mk
 
       - name: Upload compiled .so
         uses: actions/upload-artifact@v4
