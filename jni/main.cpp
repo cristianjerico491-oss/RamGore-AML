@@ -3,7 +3,6 @@
 #include <dlfcn.h>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <ctime>
 
 MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
@@ -11,51 +10,22 @@ MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 IAML* aml = nullptr;
 ILogger* logger = nullptr;
 
-// Persis seperti mekanisme file 170 KB kamu yang work: ambil AMLInterface dari libAML.so
-bool LoadAMLInterface()
-{
-    if (aml) return true;
-
-    void* hAML = dlopen("libAML.so", RTLD_NOW);
-    if (!hAML) hAML = dlopen("libAML.so", RTLD_NOLOAD);
-    if (!hAML) hAML = RTLD_DEFAULT;
-
-    typedef void* (*GetInterfaceFn)(const char*);
-    GetInterfaceFn fnGetInterface = (GetInterfaceFn)dlsym(hAML, "GetInterface");
-    if (fnGetInterface) {
-        aml = (IAML*)fnGetInterface("AMLInterface");
-        if (!aml) aml = (IAML*)fnGetInterface("AML");
-    }
-
-    if (!aml) {
-        IAML** pAml = (IAML**)dlsym(hAML, "aml");
-        if (pAml && *pAml) aml = *pAml;
-    }
-
-    return (aml != nullptr);
-}
-
+// Struktur CVector & offset persis sesuai HookOf_ComputeDamageResponse kamu
 struct CVector {
     float x, y, z;
-    float Magnitude() const {
-        return sqrtf(x * x + y * y + z * z);
-    }
 };
 
-uintptr_t pGTASA = 0;
-void* hGTASA = nullptr;
+uintptr_t hGTASA = 0;
 
 void* (*FindPlayerPed)(int playerId) = nullptr;
 void (*RemoveBodyPart)(void* ped, int boneId, signed char dir) = nullptr;
 void (*AddBlood)(void* g_fx, CVector& pos, CVector& dir, int amount, float fArg) = nullptr;
 void* g_fx = nullptr;
 
-inline uint8_t GetEntityType(void* entity) {
-    return (*(uint8_t*)((uintptr_t)entity + 0x36)) & 0x07;
-}
-
-inline CVector GetMoveSpeed(void* physical) {
-    return *(CVector*)((uintptr_t)physical + 0x48);
+inline bool IsPedValid(void* ped) {
+    if (!ped) return false;
+    uintptr_t rwObject = *(uintptr_t*)((uintptr_t)ped + 0x18);
+    return (rwObject != 0);
 }
 
 inline CVector GetEntityPos(void* entity) {
@@ -64,116 +34,73 @@ inline CVector GetEntityPos(void* entity) {
     return *(CVector*)((uintptr_t)entity + 0x04);
 }
 
-inline bool IsPedValid(void* ped) {
-    if (!ped) return false;
-    uintptr_t rwObject = *(uintptr_t*)((uintptr_t)ped + 0x18);
-    return (rwObject != 0);
-}
-
-void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactDir)
+// ID Tulang ePedNode GTA SA Android (terkonfirmasi bone 3 = Kepala dari dump kamu):
+// 3 = Kepala, 4 = Lengan Kanan, 5 = Lengan Kiri, 6 = Kaki Kanan, 7 = Kaki Kiri
+void DismemberMultipleParts(void* ped, int partsToRemove, float vx, float vy)
 {
     if (!IsPedValid(ped) || !RemoveBodyPart) return;
 
-    // 5 = Kepala, 6 = Lengan Kanan, 7 = Lengan Kiri, 8 = Kaki Kanan, 9 = Kaki Kiri
-    int shuffledBones[5] = { 5, 6, 7, 8, 9 };
+    int bones[5] = { 3, 4, 5, 6, 7 };
+
+    // Acak urutan ke-5 bagian tubuh agar bervariasi tiap tabrakan
     for (int i = 4; i > 0; i--) {
         int j = rand() % (i + 1);
-        int temp = shuffledBones[i];
-        shuffledBones[i] = shuffledBones[j];
-        shuffledBones[j] = temp;
+        int tmp = bones[i];
+        bones[i] = bones[j];
+        bones[j] = tmp;
     }
 
     if (partsToRemove > 5) partsToRemove = 5;
     CVector pedPos = GetEntityPos(ped);
 
-    for (int i = 0; i < partsToRemove; i++) {
-        int boneId = shuffledBones[i];
-        RemoveBodyPart(ped, boneId, 1);
-
-        if (AddBlood && g_fx) {
-            CVector bloodPos = pedPos;
-            bloodPos.z += (boneId == 5) ? 0.75f : (boneId <= 7 ? 0.45f : 0.10f);
-
-            CVector spreadDir = {
-                impactDir.x + ((rand() % 100 - 50) * 0.004f),
-                impactDir.y + ((rand() % 100 - 50) * 0.004f),
-                0.35f + ((rand() % 50) * 0.005f)
-            };
-            AddBlood(g_fx, bloodPos, spreadDir, 15, 1.0f);
-        }
-    }
-}
-
-DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, bool bSpeak)
-{
-    ComputeDamageResponse(calc, ped, damageResponse, bSpeak);
-
-    if (!calc || !ped || !RemoveBodyPart) return;
-    if (FindPlayerPed && ped == FindPlayerPed(-1)) return;
-
-    void* damager = *(void**)((uintptr_t)calc + 0x00);
-    int weaponType = *(int*)((uintptr_t)calc + 0x08);
-
-    // Cek jika tertabrak kendaraan (Type 2) atau weaponType tabrakan mobil (49 / 50)
-    if (damager && (GetEntityType(damager) == 2 || weaponType == 49 || weaponType == 50))
+    for (int i = 0; i = 0.28f)
     {
-        float speed = 0.0f;
-        CVector impactDir = { 0.0f, 0.0f, 0.35f };
-
-        if (GetEntityType(damager) == 2) {
-            CVector vSpeed = GetMoveSpeed(damager);
-            speed = vSpeed.Magnitude();
-            impactDir = { vSpeed.x * 0.65f, vSpeed.y * 0.65f, 0.35f };
+        int partsCount = 2;
+        if (speed >= 0.55f) {
+            partsCount = 5; // >115 km/h: hancur total (kepala, 2 lengan, 2 kaki putus semua)
+        } else if (speed >= 0.40f) {
+            partsCount = 3 + (rand() % 2); // 85-115 km/h: 3-4 bagian tubuh putus acak
         } else {
-            // Jika damager adalah pengemudi di dalam mobil, cek kecepatan pengemudi tersebut
-            CVector pSpeed = GetMoveSpeed(damager);
-            speed = pSpeed.Magnitude();
-            if (speed < 0.05f) speed = 0.25f;
+            partsCount = 2 + (rand() % 2); // 60-85 km/h: 2-3 bagian tubuh putus acak
         }
 
-        // Skala unit kecepatan GTA SA: 0.22f = ~60 km/h (0.35f sebelumnya setara ~100 km/h!)
-        if (speed >= 0.22f)
-        {
-            int partsCount = 2;
-            if (speed >= 0.45f) partsCount = 5;           // Sangat kencang (>120 km/h): semua 5 bagian putus
-            else if (speed >= 0.32f) partsCount = 3 + (rand() % 2); // Kencang (~90 km/h): 3-4 bagian putus
-            else partsCount = 2 + (rand() % 2);           // Sedang (~60 km/h): 2-3 bagian putus
-
-            DismemberMultipleParts(ped, partsCount, impactDir);
-        }
+        DismemberMultipleParts(ped, partsCount, vx, vy);
     }
-}
-
-void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
-    void* sym = aml->GetSym(hGTASA, symName);
-    if (!sym && fallbackRva != 0) {
-        sym = (void*)(pGTASA + fallbackRva + 1);
-    }
-    return sym;
 }
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
-    if (!LoadAMLInterface()) return;
+    // Persis urutan baris ddba-dddc di disassembly file 170 KB kamu yang work:
+    // dlopen(NULL, RTLD_NOW) -> dlsym(h, "GetInterface") -> fn("AMLInterface")
+    void* hMain = dlopen(nullptr, RTLD_NOW);
+    if (hMain) {
+        typedef void* (*GetInterfaceFn)(const char*);
+        GetInterfaceFn fnGetInterface = (GetInterfaceFn)dlsym(hMain, "GetInterface");
+        if (fnGetInterface) {
+            aml = (IAML*)fnGetInterface("AMLInterface");
+        }
+    }
+
+    if (!aml) return;
 
     srand(time(nullptr));
 
-    hGTASA = aml->GetLibHandle("libGTASA.so");
-    pGTASA = aml->GetLib("libGTASA.so");
+    // Ambil handle libGTASA.so menggunakan vtable [0] GetLib
+    hGTASA = aml->GetLib("libGTASA.so");
+    if (!hGTASA) return;
 
-    if (!pGTASA || !hGTASA) return;
+    // Ambil alamat fungsi menggunakan vtable [1] GetAddr (persis seperti baris dd44-dd58)
+    SET_TO(FindPlayerPed,  aml->GetAddr(hGTASA, "_Z13FindPlayerPedi"));
+    SET_TO(RemoveBodyPart, aml->GetAddr(hGTASA, "_ZN4CPed14RemoveBodyPartEia"));
+    SET_TO(AddBlood,       aml->GetAddr(hGTASA, "_ZN4Fx_c8AddBloodER7CVectorS1_if"));
+    SET_TO(g_fx,           aml->GetAddr(hGTASA, "g_fx"));
 
-    SET_TO(FindPlayerPed,  aml->GetSym(hGTASA, "_Z13FindPlayerPedi"));
-    SET_TO(RemoveBodyPart, ResolveSymbol("_ZN4CPed14RemoveBodyPartEia", 0x004acf9c));
-    SET_TO(AddBlood,       aml->GetSym(hGTASA, "_ZN4Fx_c8AddBloodER7CVectorS1_if"));
-    SET_TO(g_fx,           aml->GetSym(hGTASA, "g_fx"));
-
-    void* symDamageCalc = ResolveSymbol(
-        "_ZN28CPedDamageResponseCalculator21ComputeDamageResponseEP4CPedR18CPedDamageResponseb",
-        0x00371aec
+    uintptr_t addrDamageCalc = aml->GetAddr(
+        hGTASA,
+        "_ZN28CPedDamageResponseCalculator21ComputeDamageResponseEP4CPedR18CPedDamageResponseb"
     );
 
-    if (symDamageCalc && RemoveBodyPart) {
-        HOOK(ComputeDamageResponse, symDamageCalc);
+    if (addrDamageCalc && RemoveBodyPart) {
+        HOOK(ComputeDamageResponse, addrDamageCalc);
     }
 }
