@@ -10,7 +10,6 @@ MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 IAML* aml = nullptr;
 ILogger* logger = nullptr;
 
-// Struktur CVector & offset persis sesuai HookOf_ComputeDamageResponse kamu
 struct CVector {
     float x, y, z;
 };
@@ -70,8 +69,6 @@ void DismemberMultipleParts(void* ped, int partsToRemove, float vx, float vy)
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
-    // Persis urutan baris ddba-dddc di disassembly file 170 KB kamu yang work:
-    // dlopen(NULL, RTLD_NOW) -> dlsym(h, "GetInterface") -> fn("AMLInterface")
     void* hMain = dlopen(nullptr, RTLD_NOW);
     if (hMain) {
         typedef void* (*GetInterfaceFn)(const char*);
@@ -85,11 +82,9 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
 
     srand(time(nullptr));
 
-    // Ambil handle libGTASA.so menggunakan vtable [0] GetLib
     hGTASA = aml->GetLib("libGTASA.so");
     if (!hGTASA) return;
 
-    // Ambil alamat fungsi menggunakan vtable [1] GetAddr (persis seperti baris dd44-dd58)
     SET_TO(FindPlayerPed,  aml->GetAddr(hGTASA, "_Z13FindPlayerPedi"));
     SET_TO(RemoveBodyPart, aml->GetAddr(hGTASA, "_ZN4CPed14RemoveBodyPartEia"));
     SET_TO(AddBlood,       aml->GetAddr(hGTASA, "_ZN4Fx_c8AddBloodER7CVectorS1_if"));
