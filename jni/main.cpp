@@ -1,55 +1,19 @@
 #include <mod/amlmod.h>
 #include <mod/logger.h>
-#include <dlfcn.h>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <ctime>
-#include <vector>
 
 MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 
-IAML* aml = nullptr;
-ILogger* logger = nullptr;
+// Diekspor secara publik agar AML langsung mengisi pointer ini saat mod dimuat
+extern "C" __attribute__((visibility("default"))) IAML* aml = nullptr;
+extern "C" __attribute__((visibility("default"))) ILogger* logger = nullptr;
 
-// Fungsi GetInterface persis seperti struktur AML kamu yang work
-extern "C" __attribute__((visibility("default"))) void* GetInterface(const char* interfaceName)
+// Jika AML memanggil GetInterface(void* pAML), langsung simpan tanpa strcmp!
+extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML)
 {
-    if (!interfaceName) return nullptr;
-    if (strcmp(interfaceName, "AMLInterface") == 0 || strcmp(interfaceName, "AML") == 0) {
-        return aml;
-    }
-    return nullptr;
-}
-
-// Menangkap pointer antarmuka saat disuntikkan oleh AML
-extern "C" __attribute__((visibility("default"))) void RegisterInterface(void* interfacePtr, const char* interfaceName)
-{
-    if (!interfacePtr || !interfaceName) return;
-    if (strcmp(interfaceName, "AMLInterface") == 0 || strcmp(interfaceName, "AML") == 0) {
-        aml = (IAML*)interfacePtr;
-    } else if (strcmp(interfaceName, "Logger") == 0) {
-        logger = (ILogger*)interfacePtr;
-    }
-}
-
-void EnsureAMLInterfaces()
-{
-    if (!aml) {
-        void* hAML = dlopen("libAML.so", RTLD_NOW | RTLD_NOLOAD);
-        if (!hAML) hAML = dlopen("libAML.so", RTLD_NOW);
-        if (hAML) {
-            void* (*fnGetInterface)(const char*) = (void* (*)(const char*))dlsym(hAML, "GetInterface");
-            if (fnGetInterface) {
-                aml = (IAML*)fnGetInterface("AMLInterface");
-                if (!aml) aml = (IAML*)fnGetInterface("AML");
-            }
-            if (!aml) {
-                IAML** pAml = (IAML**)dlsym(hAML, "aml");
-                if (pAml && *pAml) aml = *pAml;
-            }
-        }
-    }
+    if (pAML) aml = (IAML*)pAML;
 }
 
 struct CVector {
@@ -58,15 +22,6 @@ struct CVector {
         return sqrtf(x * x + y * y + z * z);
     }
 };
-
-struct GoreTask {
-    void* ped;
-    int partsCount;
-    CVector impactDir;
-    int delayFrames;
-};
-
-std::vector<GoreTask> g_GoreQueue;
 
 uintptr_t pGTASA = 0;
 void* hGTASA = nullptr;
@@ -100,6 +55,7 @@ void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactD
 {
     if (!IsPedValid(ped) || !RemoveBodyPart) return;
 
+    // 5 = Kepala, 6 = Lengan Kanan, 7 = Lengan Kiri, 8 = Kaki Kanan, 9 = Kaki Kiri
     int shuffledBones[5] = { 5, 6, 7, 8, 9 };
     for (int i = 4; i > 0; i--) {
         int j = rand() % (i + 1);
@@ -125,27 +81,6 @@ void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactD
                 0.35f + ((rand() % 50) * 0.005f)
             };
             AddBlood(g_fx, bloodPos, spreadDir, 12, 1.0f);
-        }
-    }
-}
-
-DECL_HOOKv(GameProcess)
-{
-    GameProcess();
-
-    if (g_GoreQueue.empty()) return;
-
-    for (size_t i = 0; i < g_GoreQueue.size(); ) {
-        if (g_GoreQueue[i].delayFrames > 0) {
-            g_GoreQueue[i].delayFrames--;
-            i++;
-        } else {
-            DismemberMultipleParts(
-                g_GoreQueue[i].ped,
-                g_GoreQueue[i].partsCount,
-                g_GoreQueue[i].impactDir
-            );
-            g_GoreQueue.erase(g_GoreQueue.begin() + i);
         }
     }
 }
@@ -181,10 +116,7 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
             else if (speed >= 0.50f) partsCount = 3 + (rand() % 2);
             else partsCount = 2 + (rand() % 2);
 
-            for (const auto& item : g_GoreQueue) {
-                if (item.ped == ped) return;
-            }
-            g_GoreQueue.push_back({ ped, partsCount, impactDir, 3 });
+            DismemberMultipleParts(ped, partsCount, impactDir);
         }
     }
 }
@@ -199,7 +131,6 @@ void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
-    EnsureAMLInterfaces();
     if (!aml) return;
 
     srand(time(nullptr));
@@ -218,11 +149,8 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
         "_ZN28CPedDamageResponseCalculator21ComputeDamageResponseEP4CPedR18CPedDamageResponseb",
         0x00371aec
     );
-    void* symGameProcess = aml->GetSym(hGTASA, "_ZN5CGame7ProcessEv");
 
-    if (symDamageCalc && symGameProcess && RemoveBodyPart) {
+    if (symDamageCalc && RemoveBodyPart) {
         HOOK(ComputeDamageResponse, symDamageCalc);
-        HOOK(GameProcess, symGameProcess);
     }
 }
-
