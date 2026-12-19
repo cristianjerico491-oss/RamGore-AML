@@ -11,10 +11,10 @@
 #endif
 
 #define MYMOD(_guid, _name, _version, _author) \
-    extern "C" const char* __mod_guid() { return #_guid; } \
-    extern "C" const char* __mod_name() { return #_name; } \
-    extern "C" const char* __mod_ver()  { return #_version; } \
-    extern "C" const char* __mod_author() { return #_author; }
+    extern "C" __attribute__((visibility("default"))) const char* __mod_guid() { return #_guid; } \
+    extern "C" __attribute__((visibility("default"))) const char* __mod_name() { return #_name; } \
+    extern "C" __attribute__((visibility("default"))) const char* __mod_ver()  { return #_version; } \
+    extern "C" __attribute__((visibility("default"))) const char* __mod_author() { return #_author; }
 
 #define SET_TO(_a, _b) *(void**)&(_a) = (void*)(_b)
 
