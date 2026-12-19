@@ -7,9 +7,8 @@
 MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 
 // Diekspor secara publik agar AML langsung mengisi pointer ini saat mod dimuat
-extern "C" __attribute__((visibility("default"))) IAML* aml = nullptr;
-extern "C" __attribute__((visibility("default"))) ILogger* logger = nullptr;
-
+__attribute__((visibility("default"))) IAML* aml = nullptr;
+__attribute__((visibility("default"))) ILogger* logger = nullptr;
 // Jika AML memanggil GetInterface(void* pAML), langsung simpan tanpa strcmp!
 extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML)
 {
@@ -19,7 +18,7 @@ extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML)
 struct CVector {
     float x, y, z;
     float Magnitude() const {
-        return sqrtf(x * x + y * y + z * z);
+        return sqrtf(x * x + y * y + z * z) 
     }
 };
 
