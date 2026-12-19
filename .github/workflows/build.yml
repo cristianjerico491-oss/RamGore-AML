@@ -12,8 +12,11 @@ jobs:
       - name: Build with ndk-build
         run: |
           NDK_PATH="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
-          echo "Using NDK at: $NDK_PATH"
-          "$NDK_PATH/ndk-build"
+          ANDROID_MK=$(find . -name "Android.mk" | head -n 1)
+          APP_MK=$(find . -name "Application.mk" | head -n 1)
+          echo "Found Android.mk at: $ANDROID_MK"
+          echo "Found Application.mk at: $APP_MK"
+          "$NDK_PATH/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$ANDROID_MK" NDK_APPLICATION_MK="$APP_MK"
 
       - name: Upload compiled .so
         uses: actions/upload-artifact@v4
