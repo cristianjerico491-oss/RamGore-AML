@@ -7,51 +7,49 @@
 #include <ctime>
 #include <vector>
 
-MYMOD(net.custom.ramgore, RamGore, 1.2, CustomAuthor)
+MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 
 IAML* aml = nullptr;
 ILogger* logger = nullptr;
 
-// Helper otomatis mengambil pointer aml & logger dari semua versi AML
+// Fungsi GetInterface persis seperti struktur AML kamu yang work
+extern "C" __attribute__((visibility("default"))) void* GetInterface(const char* interfaceName)
+{
+    if (!interfaceName) return nullptr;
+    if (strcmp(interfaceName, "AMLInterface") == 0 || strcmp(interfaceName, "AML") == 0) {
+        return aml;
+    }
+    return nullptr;
+}
+
+// Menangkap pointer antarmuka saat disuntikkan oleh AML
+extern "C" __attribute__((visibility("default"))) void RegisterInterface(void* interfacePtr, const char* interfaceName)
+{
+    if (!interfacePtr || !interfaceName) return;
+    if (strcmp(interfaceName, "AMLInterface") == 0 || strcmp(interfaceName, "AML") == 0) {
+        aml = (IAML*)interfacePtr;
+    } else if (strcmp(interfaceName, "Logger") == 0) {
+        logger = (ILogger*)interfacePtr;
+    }
+}
+
 void EnsureAMLInterfaces()
 {
     if (!aml) {
         void* hAML = dlopen("libAML.so", RTLD_NOW | RTLD_NOLOAD);
-        if (!hAML) hAML = RTLD_DEFAULT;
-
-        IAML** pAml = (IAML**)dlsym(hAML, "aml");
-        if (pAml && *pAml) aml = *pAml;
-        else aml = (IAML*)dlsym(hAML, "g_pAML");
+        if (!hAML) hAML = dlopen("libAML.so", RTLD_NOW);
+        if (hAML) {
+            void* (*fnGetInterface)(const char*) = (void* (*)(const char*))dlsym(hAML, "GetInterface");
+            if (fnGetInterface) {
+                aml = (IAML*)fnGetInterface("AMLInterface");
+                if (!aml) aml = (IAML*)fnGetInterface("AML");
+            }
+            if (!aml) {
+                IAML** pAml = (IAML**)dlsym(hAML, "aml");
+                if (pAml && *pAml) aml = *pAml;
+            }
+        }
     }
-    if (!logger) {
-        void* hAML = dlopen("libAML.so", RTLD_NOW | RTLD_NOLOAD);
-        if (!hAML) hAML = RTLD_DEFAULT;
-
-        ILogger** pLog = (ILogger**)dlsym(hAML, "logger");
-        if (pLog && *pLog) logger = *pLog;
-        else logger = (ILogger*)dlsym(hAML, "g_pLogger");
-    }
-}
-
-// Mendukung AML versi baru (GetInterface)
-extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML, void* pLogger)
-{
-    if (pAML) aml = (IAML*)pAML;
-    if (pLogger) logger = (ILogger*)pLogger;
-}
-
-// Mendukung AML versi standar (RegisterInterface)
-extern "C" __attribute__((visibility("default"))) void RegisterInterface(void* interfacePtr, const char* interfaceName)
-{
-    if (!interfacePtr || !interfaceName) return;
-    if (strcmp(interfaceName, "AML") == 0) aml = (IAML*)interfacePtr;
-    else if (strcmp(interfaceName, "Logger") == 0) logger = (ILogger*)interfacePtr;
-}
-
-// Opsional entry point untuk beberapa varian AML
-extern "C" __attribute__((visibility("default"))) void OnModPreLoad()
-{
-    EnsureAMLInterfaces();
 }
 
 struct CVector {
@@ -175,6 +173,7 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
             speed = 0.40f;
         }
 
+        // Kecepatan 60 km/h ke atas (0.35f)
         if (speed >= 0.35f)
         {
             int partsCount = 2;
@@ -204,18 +203,11 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     if (!aml) return;
 
     srand(time(nullptr));
-    if (logger) {
-        logger->SetTag("RamGore");
-        logger->Info("Memuat RamGore (Ragdoll-Safe 32-bit)...");
-    }
 
     hGTASA = aml->GetLibHandle("libGTASA.so");
     pGTASA = aml->GetLib("libGTASA.so");
 
-    if (!pGTASA || !hGTASA) {
-        if (logger) logger->Error("Gagal menemukan libGTASA.so!");
-        return;
-    }
+    if (!pGTASA || !hGTASA) return;
 
     SET_TO(FindPlayerPed,  aml->GetSym(hGTASA, "_Z13FindPlayerPedi"));
     SET_TO(RemoveBodyPart, ResolveSymbol("_ZN4CPed14RemoveBodyPartEia", 0x004acf9c));
@@ -231,8 +223,5 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     if (symDamageCalc && symGameProcess && RemoveBodyPart) {
         HOOK(ComputeDamageResponse, symDamageCalc);
         HOOK(GameProcess, symGameProcess);
-        if (logger) logger->Info("RamGore Ragdoll-Safe berhasil dimuat!");
-    } else {
-        if (logger) logger->Error("Gagal memasang salah satu hook!");
     }
 }
