@@ -2,10 +2,24 @@
 #include <mod/logger.h>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <vector>
 
 MYMOD(net.custom.ramgore, RamGore, 1.2, CustomAuthor)
+
+IAML* aml = nullptr;
+ILogger* logger = nullptr;
+
+extern "C" __attribute__((visibility("default"))) void RegisterInterface(void* interfacePtr, const char* interfaceName)
+{
+    if (!interfacePtr || !interfaceName) return;
+    if (strcmp(interfaceName, "AML") == 0) {
+        aml = (IAML*)interfacePtr;
+    } else if (strcmp(interfaceName, "Logger") == 0) {
+        logger = (ILogger*)interfacePtr;
+    }
+}
 
 struct CVector {
     float x, y, z;
@@ -153,15 +167,19 @@ void* ResolveSymbol(const char* symName, uintptr_t fallbackRva) {
 
 extern "C" __attribute__((visibility("default"))) void OnModLoad()
 {
+    if (!aml) return;
+
     srand(time(nullptr));
-    logger->SetTag("RamGore");
-    logger->Info("Memuat RamGore (Ragdoll-Safe 32-bit)...");
+    if (logger) {
+        logger->SetTag("RamGore");
+        logger->Info("Memuat RamGore (Ragdoll-Safe 32-bit)...");
+    }
 
     hGTASA = aml->GetLibHandle("libGTASA.so");
     pGTASA = aml->GetLib("libGTASA.so");
 
     if (!pGTASA || !hGTASA) {
-        logger->Error("Gagal menemukan libGTASA.so!");
+        if (logger) logger->Error("Gagal menemukan libGTASA.so!");
         return;
     }
 
@@ -179,8 +197,8 @@ extern "C" __attribute__((visibility("default"))) void OnModLoad()
     if (symDamageCalc && symGameProcess && RemoveBodyPart) {
         HOOK(ComputeDamageResponse, symDamageCalc);
         HOOK(GameProcess, symGameProcess);
-        logger->Info("RamGore Ragdoll-Safe berhasil dimuat!");
+        if (logger) logger->Info("RamGore Ragdoll-Safe berhasil dimuat!");
     } else {
-        logger->Error("Gagal memasang salah satu hook!");
+        if (logger) logger->Error("Gagal memasang salah satu hook!");
     }
 }
