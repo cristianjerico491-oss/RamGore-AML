@@ -6,10 +6,9 @@
 
 MYMOD(net.user.ramgore, RamGore, 1.2, Kamu)
 
-// Diekspor secara publik agar AML langsung mengisi pointer ini saat mod dimuat
 __attribute__((visibility("default"))) IAML* aml = nullptr;
 __attribute__((visibility("default"))) ILogger* logger = nullptr;
-// Jika AML memanggil GetInterface(void* pAML), langsung simpan tanpa strcmp!
+
 extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML)
 {
     if (pAML) aml = (IAML*)pAML;
@@ -18,7 +17,7 @@ extern "C" __attribute__((visibility("default"))) void GetInterface(void* pAML)
 struct CVector {
     float x, y, z;
     float Magnitude() const {
-        return sqrtf(x * x + y * y + z * z) 
+        return sqrtf(x * x + y * y + z * z);
     }
 };
 
@@ -54,7 +53,6 @@ void DismemberMultipleParts(void* ped, int partsToRemove, const CVector& impactD
 {
     if (!IsPedValid(ped) || !RemoveBodyPart) return;
 
-    // 5 = Kepala, 6 = Lengan Kanan, 7 = Lengan Kiri, 8 = Kaki Kanan, 9 = Kaki Kiri
     int shuffledBones[5] = { 5, 6, 7, 8, 9 };
     for (int i = 4; i > 0; i--) {
         int j = rand() % (i + 1);
@@ -107,7 +105,6 @@ DECL_HOOKv(ComputeDamageResponse, void* calc, void* ped, void* damageResponse, b
             speed = 0.40f;
         }
 
-        // Kecepatan 60 km/h ke atas (0.35f)
         if (speed >= 0.35f)
         {
             int partsCount = 2;
